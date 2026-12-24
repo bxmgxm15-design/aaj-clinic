@@ -128,3 +128,11 @@
 }
 #aaj-offline-btn:active { transform: scale(0.98); }
 #aaj-offline-status { font-size: 11px; font-weight: 700; color: #B91C1C; margin-top: 10px; min-height: 16px; }
+
+
+@media print {
+  body.printing-stmt > *:not(#modal-statement) { display: none !important; }
+  body.printing-stmt #modal-statement { position: static !important; background: #fff !important; padding: 0 !important; display: block !important; }
+  body.printing-stmt #modal-statement .no-print-stmt { display: none !important; }
+  body.printing-stmt #stmt-print-sheet { box-shadow: none !important; border: none !important; max-width: 100% !important; max-height: none !important; }
+}
