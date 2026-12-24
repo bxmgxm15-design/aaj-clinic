@@ -33,6 +33,56 @@ function getDeviceId() {
 }
 
 const normPhone = (p) => String(p || '').replace(/[^\d]/g, '');
+
+const RE_AR_TRIPLE_NAME = /^[\u0621-\u064A]+(?:\s+[\u0621-\u064A]+){2}$/;
+const RE_SY_PHONE = /^09\d{8}$/;
+const RE_NUMERIC_PASS = /^\d{6,}$/;
+const cleanName = (s) => String(s || '').trim().replace(/\s+/g, ' ');
+
+const BANNED_NAME_WORDS = new Set([
+  'دكتور','الدكتور','طبيب','الطبيب','دكتورة','الدكتورة','طبيبة','مهندس','استاذ','أستاذ','الأستاذ','سيد','السيد','حاج','الحاج','شيخ','الشيخ','ابو','أبو','ام','أم',
+  'تست','تيست','تجربة','تجريبي','مجهول','بدون','فلان','علان','اسم','الاسم','شخص','مريض','مدير','ادمن','أدمن','هنا','لا','نعم','كلا','صفر','واحد','رقم','مستخدم','حساب','وهمي','مزيف','تجريب','اختبار','غير','معروف','فارغ'
+]);
+const normArWord = (w) => String(w || '').replace(/[أإآ]/g, 'ا').replace(/ة$/g, 'ه').replace(/ى$/g, 'ي');
+const normArFullName = (s) => cleanName(s).split(' ').map(normArWord).join(' ');
+
+function enforceRegPhone(el) {
+  el.value = String(el.value || '').replace(/[^0-9]/g, '').slice(0, 10);
+  const cnt = document.getElementById('reg-phone-cnt');
+  if (cnt) {
+    const ok = /^09\d{8}$/.test(el.value);
+    cnt.textContent = el.value.length + '/10';
+    cnt.className = 'text-[10px] font-black ' + (ok ? 'text-emerald-700' : el.value.length === 10 ? 'text-rose-700' : 'text-[#7A8683]');
+  }
+}
+
+function validateRealSyrianTripleName(raw) {
+  const cleaned = cleanName(raw);
+  if (!RE_AR_TRIPLE_NAME.test(cleaned)) {
+    return { ok: false, msg: 'أدخل الاسم الثلاثي فقط وباللغة العربية (3 كلمات فقط، بدون ألقاب أو أرقام أو حروف إنجليزية).' };
+  }
+  const parts = cleaned.split(' ');
+  const normed = parts.map(normArWord);
+  // Each part at least 2 Arabic letters and at most 15
+  if (parts.some(p => p.length < 2 || p.length > 15)) {
+    return { ok: false, msg: 'كل جزء من الاسم الثلاثي يجب أن يكون اسماً حقيقياً (حرفين على الأقل).' };
+  }
+  // No repeated identical letters (e.g. ااا or ممم)
+  if (parts.some(p => /(.)\1\1/.test(p))) {
+    return { ok: false, msg: 'الاسم يحتوي على أحرف مكررة بشكل غير حقيقي. يرجى إدخال اسم عربي صحيح.' };
+  }
+  // No banned titles or fake/test words
+  if (parts.some((p, i) => BANNED_NAME_WORDS.has(p) || BANNED_NAME_WORDS.has(normed[i]))) {
+    return { ok: false, msg: 'يرجى كتابة الاسم الثلاثي الحقيقي فقط بدون ألقاب (مثل: دكتور) أو كلمات وهمية/تجريبية.' };
+  }
+  // No repeated words inside the triple name (e.g. أحمد أحمد أحمد or محمد محمد علي)
+  if (new Set(normed).size < 3) {
+    return { ok: false, msg: 'لا يُسمح بتكرار نفس الاسم ضمن الاسم الثلاثي. أدخل اسماً ثلاثياً حقيقياً.' };
+  }
+  return { ok: true, name: cleaned };
+}
+
+
 const waLink = (phone, text) => {
   let d = normPhone(phone);
   if (d.startsWith('09') && d.length === 10) d = '963' + d.slice(1);
@@ -52,7 +102,7 @@ const TOOTH_STATUSES = {
 
 let currentDoc = null;
 let sessionUnsub = null;
-let patientsUnlocked = false;
+let patientsUnlocked = true;
 let activePatientId = null;
 let pendingDeleteId = null;
 let selectedTooth = null;
@@ -97,11 +147,19 @@ async function handleRegister(e) {
   const phone = normPhone(document.getElementById('reg-phone').value);
   const clinic = document.getElementById('reg-clinic').value.trim() || 'عيادة عَاج لطب الأسنان';
   const pass = document.getElementById('reg-pass').value;
-  if (phone.length < 7) return showBox('auth-msg', 'يرجى إدخال رقم هاتف صحيح.', false);
+  const nameChk = validateRealSyrianTripleName(name);
+  if (!nameChk.ok) return showBox('auth-msg', nameChk.msg, false);
+  const cleanedName = nameChk.name;
+  if (!RE_SY_PHONE.test(phone)) return showBox('auth-msg', 'يجب إدخال رقم هاتف سوري مكوّن من 10 أرقام ويبدأ بـ 09.', false);
+  if (!RE_NUMERIC_PASS.test(pass)) return showBox('auth-msg', 'كلمة المرور يجب أن تكون أرقاماً فقط ومكوّنة من 6 أرقام أو أكثر.', false);
   const docs = await getDoctors();
   if (docs[phone]) return showBox('auth-msg', 'هذا الرقم مسجل مسبقاً. انتقل إلى تسجيل الدخول.', false);
+  const _nKey = normArFullName(cleanedName);
+  if (Object.values(docs).some(d => d && normArFullName(d.name) === _nKey)) {
+    return showBox('auth-msg', 'هذا الاسم الثلاثي مسجّل مسبقاً لحساب آخر. يرجى التأكد من الاسم الكامل.', false);
+  }
   const dev = getDeviceId();
-  const docObj = { id: phone, name, phone, clinic, pass, activeDeviceId: dev, subscriptionExpiresAt: 0, activeCode: '', disabled: false, createdAt: Date.now(), lastLoginAt: Date.now() };
+  const docObj = { id: phone, name: cleanedName, phone, clinic, pass, activeDeviceId: dev, subscriptionExpiresAt: 0, activeCode: '', disabled: false, createdAt: Date.now(), lastLoginAt: Date.now() };
   await saveDoctor(docObj);
   currentDoc = docObj;
   setLS(K_SESSION, { id: phone, deviceId: dev });
@@ -111,7 +169,9 @@ async function handleRegister(e) {
 async function handleLogin(e) {
   e.preventDefault();
   const phone = normPhone(document.getElementById('login-phone').value);
-  const pass = document.getElementById('login-pass').value;
+  const pass = document.getElementById('login-pass').value.trim();
+  if (!RE_SY_PHONE.test(phone)) return showBox('auth-msg', 'يجب إدخال رقم هاتف سوري مكوّن من 10 أرقام ويبدأ بـ 09.', false);
+  if (!RE_NUMERIC_PASS.test(pass)) return showBox('auth-msg', 'كلمة المرور يجب أن تكون أرقاماً فقط ومكوّنة من 6 أرقام أو أكثر.', false);
   const docs = await getDoctors();
   const d = docs[phone];
   if (!d) return showBox('auth-msg', 'الحساب غير موجود. يمكنك إنشاء حساب طبيب جديد.', false);
@@ -150,7 +210,7 @@ function enterAfterAuth() {
     document.getElementById('tx-date').value = t.toISOString().slice(0, 10);
     const ad = document.getElementById('appt-date'); if (ad) ad.value = t.toISOString().slice(0, 10);
   }
-  patientsUnlocked = false;
+  patientsUnlocked = true;
   syncPatientsLockUI();
   renderFinance();
 }
@@ -236,7 +296,7 @@ function showSubGate(expiredMsg) {
   const banner = document.getElementById('sub-expired-banner');
   if (expiredMsg) { banner.textContent = expiredMsg; banner.classList.remove('hidden'); }
   else banner.classList.add('hidden');
-  const waMsg = `مرحباً الممرض يحيى، أرغب بطلب كود تفعيل شهري لتطبيق عَاج.\nالاسم: ${currentDoc?.name || ''}\nالهاتف: ${currentDoc?.phone || ''}`;
+  const waMsg = `مرحباً الممرض يحيى، أرغب بطلب كود تفعيل شهري لتطبيق عَاج (5$).\nالاسم: ${currentDoc?.name || ''}\nالهاتف: ${currentDoc?.phone || ''}`;
   document.getElementById('btn-request-code-wa').href = waLink(DESIGNER_WA, waMsg);
 }
 function openRenewModal() { showSubGate(''); }
@@ -288,9 +348,10 @@ function switchView(v) {
 
 // ========== PATIENTS PRIVACY LOCK (SAME ACCOUNT PASSWORD) ==========
 function syncPatientsLockUI() {
-  document.getElementById('patients-lock-card').classList.toggle('hidden', patientsUnlocked);
-  document.getElementById('patients-content').classList.toggle('hidden', !patientsUnlocked);
-  if (patientsUnlocked) renderPatients();
+  patientsUnlocked = true;
+  const pc = document.getElementById('patients-content');
+  if (pc) pc.classList.remove('hidden');
+  renderPatients();
 }
 function unlockPatientsView(e) {
   e.preventDefault();
@@ -306,10 +367,7 @@ function unlockPatientsView(e) {
   patientsUnlocked = true;
   syncPatientsLockUI();
 }
-function lockPatientsView() {
-  patientsUnlocked = false;
-  syncPatientsLockUI();
-}
+function lockPatientsView() { syncPatientsLockUI(); }
 
 // ========== CLINIC MONTHLY FINANCE ==========
 function txKey() { return K_TX + '_' + (currentDoc?.id || 'local'); }
@@ -493,7 +551,9 @@ function savePatient(e) {
   const idx = list.findIndex(x => x.id === id);
   const base = idx >= 0 ? list[idx] : { id, teeth: {}, history: [], createdAt: Date.now() };
   base.name = document.getElementById('pm-name').value.trim();
-  base.phone = normPhone(document.getElementById('pm-phone').value);
+  const _pPhone = normPhone(document.getElementById('pm-phone').value);
+  if (!RE_SY_PHONE.test(_pPhone)) { alert('يرجى إدخال رقم هاتف سوري صحيح مكوّن من 10 أرقام ويبدأ بـ 09.'); return; }
+  base.phone = _pPhone;
   base.age = document.getElementById('pm-age').value;
   base.notes = document.getElementById('pm-notes').value.trim();
   base.totalDue = Number(document.getElementById('pm-total').value || 0);
@@ -561,6 +621,7 @@ function renderPatients() {
         </div>
       </div>
       <div class="flex items-center gap-1 shrink-0">
+        <button type="button" onclick="openStatementModal('${p.id}')" class="p-2 rounded-xl bg-[#EFECE3] text-[#0B2524] text-xs" title="كشف حساب">📄</button>
         <button type="button" onclick="openPaymentModal('${p.id}')" class="p-2 rounded-xl bg-emerald-50 text-emerald-800 text-xs" title="تسجيل دفعة">💵</button>
         <button type="button" onclick="openRxModal('${p.id}')" class="p-2 rounded-xl bg-[#F3EAD6] text-[#7D6129] text-xs" title="وصفة طبية">💊</button>
         <button type="button" onclick="openPatientModal('${p.id}')" class="p-2 rounded-xl bg-[#F2EDE1] text-[#0B2524] text-xs" title="تعديل">✏️</button>
@@ -679,6 +740,7 @@ function openDentalChart(patId) {
   document.getElementById('te-title').textContent = 'اضغط على أي سن من المخطط لتسجيل حالة أو إجراء علاجي';
   updateChartBalanceBar(p);
   renderChartView(p);
+  renderPatientMedia(p);
   document.getElementById('modal-chart').classList.remove('hidden');
 }
 
@@ -824,6 +886,7 @@ function addAppointment(e) {
   e.preventDefault();
   const name = document.getElementById('appt-name').value.trim();
   const phone = normPhone(document.getElementById('appt-phone').value);
+  if (!RE_SY_PHONE.test(phone)) { alert('يرجى إدخال رقم هاتف سوري صحيح مكوّن من 10 أرقام ويبدأ بـ 09.'); return; }
   const date = document.getElementById('appt-date').value;
   const time = document.getElementById('appt-time').value;
   const note = document.getElementById('appt-note').value.trim();
@@ -1058,3 +1121,184 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   sp.classList.add('hide');
   setTimeout(function () { if (sp && sp.parentNode) sp.parentNode.removeChild(sp); }, 230);
 })();
+
+
+// ========== PATIENT ACCOUNT STATEMENT ==========
+let stmtPatientId = null;
+function openStatementModal(patId) {
+  stmtPatientId = patId;
+  const p = getLS(patKey(), []).find(x => x.id === patId);
+  if (!p) return;
+  const tot = Number(p.totalDue || 0), paid = Number(p.paidAmount || 0), rem = Math.max(0, tot - paid);
+  document.getElementById('stmt-clinic').textContent = currentDoc?.clinic || 'عيادة عَاج لطب الأسنان';
+  document.getElementById('stmt-doc').textContent = currentDoc?.name || '';
+  document.getElementById('stmt-date').textContent = new Date().toISOString().slice(0, 10);
+  document.getElementById('stmt-pat-name').textContent = p.name;
+  document.getElementById('stmt-pat-phone').textContent = p.phone || '';
+  document.getElementById('stmt-total').textContent = tot.toLocaleString('en-US');
+  document.getElementById('stmt-paid').textContent = paid.toLocaleString('en-US');
+  document.getElementById('stmt-rem').textContent = rem.toLocaleString('en-US');
+
+  const hBox = document.getElementById('stmt-history');
+  const hist = p.history || [];
+  hBox.innerHTML = hist.length
+    ? hist.map(h => `<div class="px-3 py-2 flex items-center justify-between gap-2"><div><div class="font-black text-[#0B2524]">السن #${h.tooth} — ${TOOTH_STATUSES[h.status]?.label || h.status}</div><div class="text-[10px] font-bold text-[#64706E]">${h.date || ''}${h.note ? ' • ' + h.note : ''}</div></div><span class="font-black text-[#0B2524]">${h.cost ? Number(h.cost).toLocaleString('en-US') : '—'}</span></div>`).join('')
+    : '<div class="px-3 py-3 text-center text-[#8A9492] font-bold">لا توجد إجراءات مسجّلة.</div>';
+
+  const pBox = document.getElementById('stmt-payments');
+  const pays = p.payments || [];
+  pBox.innerHTML = pays.length
+    ? pays.map(pay => `<div class="px-3 py-2 flex items-center justify-between gap-2"><div><div class="font-black text-emerald-800">${pay.note || 'دفعة / قسط'}</div><div class="text-[10px] font-bold text-[#64706E]">${pay.date || ''}</div></div><span class="font-black text-emerald-700">+${Number(pay.amount || 0).toLocaleString('en-US')}</span></div>`).join('')
+    : '<div class="px-3 py-3 text-center text-[#8A9492] font-bold">لا توجد دفعات مفصّلة مسجّلة.</div>';
+
+  document.getElementById('modal-statement').classList.remove('hidden');
+}
+
+function closeStatementModal() {
+  document.body.classList.remove('printing-stmt');
+  closeModal('modal-statement');
+}
+
+function printStatement() {
+  document.body.classList.add('printing-stmt');
+  window.print();
+  setTimeout(() => document.body.classList.remove('printing-stmt'), 600);
+}
+
+function sendStatementWhatsApp() {
+  const p = getLS(patKey(), []).find(x => x.id === stmtPatientId);
+  if (!p) return;
+  const tot = Number(p.totalDue || 0), paid = Number(p.paidAmount || 0), rem = Math.max(0, tot - paid);
+  const msg = `كشف حساب — ${currentDoc?.clinic || 'عيادة عَاج'}\nالمريض: ${p.name}\nالتاريخ: ${new Date().toISOString().slice(0, 10)}\n• المبلغ المتفق عليه: ${tot.toLocaleString('en-US')}\n• المدفوع: ${paid.toLocaleString('en-US')}\n• المتبقي: ${rem.toLocaleString('en-US')}\nشكراً لتعاونكم.`;
+  window.open(waLink(p.phone, msg), '_blank', 'noopener,noreferrer');
+}
+
+// ========== PATIENT X-RAY & BEFORE/AFTER PHOTOS ==========
+const MEDIA_LABELS = { xray: '🩻 أشعة', before: '📷 قبل العلاج', after: '✨ بعد العلاج' };
+
+function renderPatientMedia(p) {
+  const grid = document.getElementById('ch-media-grid');
+  const cnt = document.getElementById('ch-media-count');
+  if (!grid) return;
+  const items = p.media || [];
+  if (cnt) cnt.textContent = items.length + ' صورة';
+  if (!items.length) {
+    grid.innerHTML = '<div class="col-span-full py-4 text-center text-[11px] font-bold text-[#8A9492]">لا توجد صور مضافة بعد لهذا المريض.</div>';
+    return;
+  }
+  grid.innerHTML = items.map(m => {
+    const lbl = MEDIA_LABELS[m.type] || 'صورة';
+    const cap = `${lbl}${m.note ? ' — ' + m.note : ''} (${m.date || ''})`;
+    return `<div class="rounded-xl overflow-hidden border border-[#DDD4BF] bg-[#F6F3EC] flex flex-col">
+      <button type="button" onclick="openMediaLightbox('${m.id}')" class="block w-full aspect-[4/3] bg-black/5 overflow-hidden">
+        <img src="${m.src}" alt="${lbl}" loading="lazy" class="w-full h-full object-cover" />
+      </button>
+      <div class="p-1.5 flex items-center justify-between gap-1 text-[10px] font-bold">
+        <div class="min-w-0">
+          <div class="font-black text-[#0B2524] truncate">${lbl}</div>
+          <div class="text-[#64706E] truncate">${m.note || m.date || ''}</div>
+        </div>
+        <button type="button" onclick="deletePatientMedia('${m.id}')" class="p-1 text-rose-700 shrink-0" title="حذف">🗑️</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function addPatientMediaFile(event) {
+  const file = event.target.files && event.target.files[0];
+  if (!file || !activePatientId) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const maxDim = 900;
+      let w = img.width, h = img.height;
+      if (w > maxDim || h > maxDim) {
+        const ratio = Math.min(maxDim / w, maxDim / h);
+        w = Math.round(w * ratio); h = Math.round(h * ratio);
+      }
+      const cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      cv.getContext('2d').drawImage(img, 0, 0, w, h);
+      const dataUrl = cv.toDataURL('image/jpeg', 0.72);
+      savePatientMediaItem(dataUrl);
+    };
+    img.src = String(reader.result || '');
+  };
+  reader.readAsDataURL(file);
+  event.target.value = '';
+}
+
+function addPatientMediaUrl() {
+  if (!activePatientId) return;
+  const url = (prompt('الصق رابط الصورة المباشر (https://...):') || '').trim();
+  if (!url || !/^https?:\/\//i.test(url)) return;
+  savePatientMediaItem(url);
+}
+
+function savePatientMediaItem(src) {
+  const list = getLS(patKey(), []);
+  const p = list.find(x => x.id === activePatientId);
+  if (!p) return;
+  const type = document.getElementById('med-type')?.value || 'xray';
+  const note = (document.getElementById('med-note')?.value || '').trim();
+  p.media = p.media || [];
+  p.media.unshift({ id: 'md_' + Date.now(), type, note, date: new Date().toISOString().slice(0, 10), src });
+  try {
+    setLS(patKey(), list);
+    if (document.getElementById('med-note')) document.getElementById('med-note').value = '';
+    renderPatientMedia(p);
+  } catch {
+    alert('الذاكرة المحلية ممتلئة — احذف بعض الصور القديمة أو استخدم رابط صورة.');
+  }
+}
+
+function deletePatientMedia(mediaId) {
+  if (!confirm('حذف هذه الصورة؟')) return;
+  const list = getLS(patKey(), []);
+  const p = list.find(x => x.id === activePatientId);
+  if (!p) return;
+  p.media = (p.media || []).filter(x => x.id !== mediaId);
+  setLS(patKey(), list);
+  renderPatientMedia(p);
+}
+
+function openMediaLightbox(mediaId) {
+  const p = getLS(patKey(), []).find(x => x.id === activePatientId);
+  const item = p && (p.media || []).find(x => x.id === mediaId);
+  if (!item) return;
+  document.getElementById('img-view-src').src = item.src;
+  const lbl = MEDIA_LABELS[item.type] || 'صورة';
+  document.getElementById('img-view-cap').textContent = `${lbl}${item.note ? ' — ' + item.note : ''} (${item.date || ''})`;
+  document.getElementById('modal-img-view').classList.remove('hidden');
+}
+
+// ========== IN-APP ACCOUNT DELETION (GOOGLE PLAY POLICY) ==========
+function openDeleteSelfModal() {
+  document.getElementById('del-self-pass').value = '';
+  document.getElementById('del-self-err').classList.add('hidden');
+  document.getElementById('modal-del-self').classList.remove('hidden');
+}
+
+async function confirmDeleteMyAccount(e) {
+  e.preventDefault();
+  const pass = document.getElementById('del-self-pass').value.trim();
+  const err = document.getElementById('del-self-err');
+  if (!currentDoc || pass !== String(currentDoc.pass || '')) {
+    err.textContent = 'كلمة المرور غير صحيحة.';
+    err.classList.remove('hidden');
+    return;
+  }
+  const id = currentDoc.id;
+  if (db) {
+    try { await db.collection('smilecare_doctors').doc(id).delete(); } catch {}
+  }
+  try {
+    const all = getLS(K_DOCTORS, {}); delete all[id]; setLS(K_DOCTORS, all);
+    localStorage.removeItem(txKey());
+    localStorage.removeItem(patKey());
+    localStorage.removeItem(apptKey());
+  } catch {}
+  closeModal('modal-del-self');
+  logoutDoctor();
+}
