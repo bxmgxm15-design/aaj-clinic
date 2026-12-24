@@ -1,3 +1,9 @@
+
+#aaj-splash{position:fixed;inset:0;z-index:99990;background:#0B2524;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;transition:opacity .2s ease}
+#aaj-splash.hide{opacity:0;pointer-events:none}
+#aaj-splash img{width:76px;height:76px;border-radius:20px;border:1.5px solid rgba(198,161,91,.65);box-shadow:0 12px 32px rgba(0,0,0,.4)}
+#aaj-splash span{color:#E7CE98;font-family:system-ui,-apple-system,sans-serif;font-size:18px;font-weight:900;letter-spacing:.5px}
+
 :root {
       --ivory: #F6F3EC;
       --surface: #FFFDF9;
@@ -67,3 +73,58 @@
   body.printing-rx #modal-rx .no-print-rx { display: none !important; }
   body.printing-rx #rx-print-sheet { box-shadow: none !important; border: none !important; max-width: 100% !important; }
 }
+
+
+#aaj-offline-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: radial-gradient(circle at top, #123D3B 0%, #0B2524 65%, #071918 100%);
+  color: #F6F3EC;
+  font-family: 'Tajawal', system-ui, -apple-system, sans-serif;
+  direction: rtl;
+  text-align: center;
+}
+#aaj-offline-gate.show { display: flex; }
+#aaj-offline-card {
+  width: 100%;
+  max-width: 360px;
+  background: #FFFDF9;
+  color: #0B2524;
+  border-radius: 26px;
+  padding: 28px 22px;
+  box-shadow: 0 24px 60px rgba(0,0,0,0.45);
+  border: 1px solid rgba(198,161,91,0.45);
+}
+#aaj-offline-icon {
+  width: 68px;
+  height: 68px;
+  margin: 0 auto 14px;
+  border-radius: 20px;
+  background: #0B2524;
+  border: 1.5px solid rgba(198,161,91,0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30px;
+}
+#aaj-offline-title { font-size: 19px; font-weight: 900; margin: 0 0 8px; }
+#aaj-offline-desc { font-size: 12.5px; font-weight: 700; color: #5B6866; line-height: 1.65; margin: 0 0 18px; }
+#aaj-offline-btn {
+  width: 100%;
+  border: 0;
+  border-radius: 16px;
+  padding: 12px 16px;
+  background: linear-gradient(135deg, #0B2524, #144643);
+  color: #E7CE98;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+}
+#aaj-offline-btn:active { transform: scale(0.98); }
+#aaj-offline-status { font-size: 11px; font-weight: 700; color: #B91C1C; margin-top: 10px; min-height: 16px; }
