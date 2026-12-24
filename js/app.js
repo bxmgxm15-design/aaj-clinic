@@ -170,6 +170,7 @@ function watchActiveSession() {
     }
     const docData = snap.data() || {};
     currentDoc = { ...currentDoc, ...docData };
+    const _allD = getLS(K_DOCTORS, {}); _allD[currentDoc.id] = currentDoc; setLS(K_DOCTORS, _allD);
     if (docData.disabled) {
       alert('تم إيقاف حسابك من قِبل الإدارة.');
       logoutDoctor();
@@ -733,13 +734,26 @@ function saveToothProcedure() {
   renderChartView(p);
 }
 
-(async function boot() {
+(function boot() {
   const s = getLS(K_SESSION, null);
-  if (s && s.id) {
-    const docs = await getDoctors();
-    const d = docs[s.id];
-    if (d && !d.disabled && d.activeDeviceId === getDeviceId()) { currentDoc = d; enterAfterAuth(); }
+  if (!s || !s.id) return;
+  const cached = getLS(K_DOCTORS, {})[s.id];
+  const myDev = getDeviceId();
+  // Instant 0ms open from local cache, then verify silently via Firestore onSnapshot!
+  if (cached && !cached.disabled && cached.activeDeviceId === myDev) {
+    currentDoc = cached;
+    enterAfterAuth();
+    return;
   }
+  // Fallback background lookup if cache was cleared
+  getDoctors().then(docs => {
+    const d = docs[s.id];
+    if (d && !d.disabled && d.activeDeviceId === myDev) {
+      const all = getLS(K_DOCTORS, {}); all[d.id] = d; setLS(K_DOCTORS, all);
+      currentDoc = d;
+      enterAfterAuth();
+    }
+  });
 })();
 
 // ========== BALANCE HELPER ==========
@@ -982,3 +996,65 @@ function importClinicBackup(event) {
   };
   reader.readAsText(file);
 }
+
+
+// ========== INSTANT OFFLINE GATE ==========
+(function initOfflineGate() {
+  function ensureGate() {
+    if (document.getElementById('aaj-offline-gate')) return;
+    const g = document.createElement('div');
+    g.id = 'aaj-offline-gate';
+    g.innerHTML =
+      '<div id="aaj-offline-card">' +
+        '<div id="aaj-offline-icon">📡</div>' +
+        '<h2 id="aaj-offline-title">لا يوجد اتصال بالإنترنت</h2>' +
+        '<p id="aaj-offline-desc">يتطلب تطبيق عَاج اتصالاً نشطاً بالإنترنت للمتابعة ومزامنة البيانات بأمان. يرجى تفعيل الواي فاي أو بيانات الهاتف ثم إعادة المحاولة.</p>' +
+        '<button id="aaj-offline-btn" type="button">🔄 إعادة المحاولة الآن</button>' +
+        '<div id="aaj-offline-status"></div>' +
+      '</div>';
+    document.body.appendChild(g);
+    document.getElementById('aaj-offline-btn').addEventListener('click', function () {
+      var st = document.getElementById('aaj-offline-status');
+      if (navigator.onLine) {
+        st.textContent = '';
+        g.classList.remove('show');
+      } else {
+        st.textContent = 'ما زال الاتصال غير متوفر — تحقق من الشبكة.';
+      }
+    });
+  }
+  function syncOnlineState() {
+    ensureGate();
+    var g = document.getElementById('aaj-offline-gate');
+    var st = document.getElementById('aaj-offline-status');
+    if (navigator.onLine) {
+      g.classList.remove('show');
+      if (st) st.textContent = '';
+    } else {
+      g.classList.add('show');
+    }
+  }
+  window.addEventListener('online', syncOnlineState);
+  window.addEventListener('offline', syncOnlineState);
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', syncOnlineState);
+  } else {
+    syncOnlineState();
+  }
+})();
+
+// Register Service Worker for instant cached startup
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('./sw.js').catch(function () {});
+  });
+}
+
+
+// Hide instant branded splash the moment app is mounted
+(function hideAajSplash() {
+  var sp = document.getElementById('aaj-splash');
+  if (!sp) return;
+  sp.classList.add('hide');
+  setTimeout(function () { if (sp && sp.parentNode) sp.parentNode.removeChild(sp); }, 230);
+})();
