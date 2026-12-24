@@ -48,16 +48,7 @@ jobs:
           t = re.sub(r'versionCode\s+\d+', f'versionCode {rn}', t, count=1)
           t = re.sub(r'versionName\s+"[^"]*"', f'versionName "1.0.{rn}"', t, count=1)
           if os.environ.get("KEYSTORE_BASE64", "").strip():
-              sig = '''
-    signingConfigs {
-        release {
-            storeFile file("release.keystore")
-            storePassword System.getenv("KEYSTORE_PASSWORD")
-            keyAlias System.getenv("KEY_ALIAS")
-            keyPassword System.getenv("KEY_PASSWORD")
-        }
-    }
-'''
+              sig = '\n    signingConfigs {\n        release {\n            storeFile file("release.keystore")\n            storePassword System.getenv("KEYSTORE_PASSWORD")\n            keyAlias System.getenv("KEY_ALIAS")\n            keyPassword System.getenv("KEY_PASSWORD")\n        }\n    }\n'
               if "signingConfigs" not in t:
                   t = t.replace("buildTypes {", sig + "\n    buildTypes {", 1)
               idx = t.find("buildTypes {")
@@ -86,3 +77,4 @@ jobs:
         with:
           name: aaj-clinic-apk
           path: apk_out/aaj-clinic.apk
+          
