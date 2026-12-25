@@ -20,7 +20,7 @@ dependencies:
   flutter_local_notifications: ^17.2.4
   qr_flutter: ^4.1.0
   image_picker: ^1.1.2
-  intl: ^0.19.0
+  intl: ^0.20.3
   uuid: ^4.5.1
 
 dev_dependencies:
