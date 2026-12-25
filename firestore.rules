@@ -1,0 +1,25 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /smilecare_doctors/{docId} {
+      allow read, write: if true;
+      match /booking_requests/{reqId} {
+        allow create: if true;
+        allow read, update, delete: if true;
+      }
+      match /clinic_data/{key} {
+        allow read, write: if true;
+      }
+    }
+    match /{path=**}/booking_requests/{reqId} {
+      allow read, create, update, delete: if true;
+    }
+    match /smilecare_public_bookings/{docId} {
+      allow read: if true;
+      allow write: if true;
+    }
+    match /smilecare_codes/{codeId} {
+      allow read, write, delete: if true;
+    }
+  }
+}

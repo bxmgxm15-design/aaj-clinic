@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0B2524" />
+  <title>حجز موعد — عَاج</title>
+  <link rel="icon" type="image/png" href="./icon.png" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Tajawal', sans-serif; background: #F6F3EC; color: #0B2524; }
+    .card { background: #FFFDF9; border: 1px solid #DDD4BF; border-radius: 20px; box-shadow: 0 10px 26px rgba(11,37,36,0.06); }
+    .slot-btn { border: 1.5px solid #DDD4BF; border-radius: 12px; padding: 8px 6px; font-weight: 800; font-size: 12px; transition: all .15s; }
+    .slot-btn.free { background: #FFFDF9; color: #0B2524; }
+    .slot-btn.free:hover, .slot-btn.selected { background: #0B2524; color: #E7CE98; border-color: #0B2524; }
+    .slot-btn.busy { background: #F1EFEA; color: #A0ABA8; text-decoration: line-through; cursor: not-allowed; }
+  </style>
+</head>
+<body class="min-h-screen p-4 flex flex-col items-center justify-start">
+  <div class="w-full max-w-md space-y-3.5 my-3">
+    <div class="rounded-3xl p-5 text-center text-[#F6F3EC] shadow-xl" style="background:linear-gradient(145deg,#0B2524,#123A38);">
+      <img src="./icon.png" alt="عَاج" class="w-14 h-14 mx-auto rounded-2xl border border-[#C6A15B]/60 shadow mb-2 object-cover" />
+      <h1 id="bk-clinic" class="text-xl font-black">عيادة الأسنان</h1>
+      <p id="bk-doctor" class="text-xs font-bold text-[#E7CE98] mt-0.5">حجز موعد زيارة إلكترونياً</p>
+      <div id="bk-hours" class="mt-2 inline-block px-3 py-1 rounded-full bg-white/10 text-[11px] font-bold"></div>
+    </div>
+
+    <div id="bk-form-wrap" class="card p-4 space-y-3">
+      <div>
+        <label class="block text-xs font-black mb-1">1. اختر يوم الزيارة</label>
+        <input id="bk-date" type="date" onchange="renderSlots()" class="w-full px-3 py-2.5 rounded-xl border border-[#DDD4BF] bg-[#F6F3EC] font-bold text-sm" />
+      </div>
+
+      <div>
+        <label class="block text-xs font-black mb-1.5">2. اختر الوقت المتاح</label>
+        <div id="bk-slots" class="grid grid-cols-3 gap-2"></div>
+        <div id="bk-slots-note" class="text-[10px] font-bold text-[#64706E] mt-1.5"></div>
+      </div>
+
+      <div class="pt-2 border-t border-[#EFEADF] space-y-2.5">
+        <label class="block text-xs font-black">3. بياناتك للتأكيد</label>
+        <input id="bk-name" type="text" placeholder="الاسم الكامل" class="w-full px-3 py-2.5 rounded-xl border border-[#DDD4BF] bg-[#F6F3EC] font-bold text-sm" />
+        <input id="bk-phone" type="tel" dir="ltr" inputmode="numeric" maxlength="10" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,10)" placeholder="09xxxxxxxx (10 أرقام)" class="w-full px-3 py-2.5 rounded-xl border border-[#DDD4BF] bg-[#F6F3EC] font-bold text-sm" />
+        <input id="bk-note" type="text" placeholder="سبب الزيارة (فحص، ألم، حشوة... اختياري)" class="w-full px-3 py-2.5 rounded-xl border border-[#DDD4BF] bg-[#F6F3EC] font-bold text-sm" />
+      </div>
+
+      <div id="bk-msg" class="hidden p-2.5 rounded-xl text-xs font-bold border text-center"></div>
+      <button id="bk-submit" type="button" onclick="submitBooking()" class="w-full py-3 rounded-2xl bg-[#0B2524] text-[#E7CE98] font-black text-sm shadow">📅 إرسال طلب حجز الموعد</button>
+    </div>
+
+    <div id="bk-done" class="hidden card p-6 text-center space-y-3">
+      <div class="w-14 h-14 mx-auto rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-3xl">✓</div>
+      <h2 class="text-lg font-black text-[#0B2524]">تم إرسال موعدك بنجاح!</h2>
+      <p id="bk-done-text" class="text-xs font-bold text-[#4A5957] leading-relaxed"></p>
+      <p class="text-[11px] font-bold text-[#8A6D2F]">سيظهر الموعد فوراً في تطبيق الطبيب لتأكيده والتواصل معك عبر واتساب.</p>
+      <button type="button" onclick="location.reload()" class="px-5 py-2 rounded-xl bg-[#F3EAD6] border border-[#DFD1B0] text-[#7D6129] font-black text-xs">حجز موعد آخر</button>
+    </div>
+
+    <p class="text-center text-[10px] font-bold text-[#8A9492]">لا تُعرض أي أسماء أو أرقام مرضى آخرين حمايةً للخصوصية.</p>
+  </div>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyAejC-nRtGLJwRxlr7lGMOiL6Zn8ux1MC0",
+      authDomain: "yahyasapp-523e4.firebaseapp.com",
+      projectId: "yahyasapp-523e4",
+      storageBucket: "yahyasapp-523e4.firebasestorage.app",
+      messagingSenderId: "423919613171",
+      appId: "1:423919613171:web:4a02c9a24e3b52dddcb386"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+
+    const params = new URLSearchParams(location.search);
+    const docId = (params.get('doc') || '').trim();
+    const urlClinic = (params.get('clinic') || '').trim();
+    let cfg = { from: '09:00', to: '17:00', slotMin: 30, days: [0,1,2,3,4,6], busySlots: [], clinic: urlClinic || 'عيادة عَاج', doctorName: '' };
+    let pickedTime = '';
+
+    function showMsg(txt, ok) {
+      const el = document.getElementById('bk-msg');
+      el.textContent = txt;
+      el.className = 'p-2.5 rounded-xl text-xs font-bold border text-center ' + (ok ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200');
+      el.classList.remove('hidden');
+    }
+
+    function pad(n) { return String(n).padStart(2, '0'); }
+    function toMin(t) { const [h, m] = String(t || '09:00').split(':').map(Number); return (h || 0) * 60 + (m || 0); }
+
+    async function loadConfig() {
+      const dEl = document.getElementById('bk-date');
+      dEl.value = new Date().toISOString().slice(0, 10);
+      dEl.min = dEl.value;
+      if (!docId) {
+        document.getElementById('bk-clinic').textContent = 'رابط الحجز غير مكتمل';
+        document.getElementById('bk-submit').disabled = true;
+        showMsg('يرجى مسح باركود العيادة الصحيح.', false);
+        return;
+      }
+      try {
+        const snap = await db.collection('smilecare_public_bookings').doc(docId).get();
+        if (snap.exists) cfg = Object.assign(cfg, snap.data() || {});
+      } catch (e) {}
+      document.getElementById('bk-clinic').textContent = cfg.clinic || urlClinic || 'عيادة عَاج';
+      document.getElementById('bk-doctor').textContent = cfg.doctorName ? ('مع ' + cfg.doctorName + ' — حجز موعد إلكتروني') : 'حجز موعد زيارة إلكترونياً';
+      document.getElementById('bk-hours').textContent = `أوقات الدوام: ${cfg.from} ← ${cfg.to}`;
+      renderSlots();
+    }
+
+    function renderSlots() {
+      pickedTime = '';
+      const dateStr = document.getElementById('bk-date').value;
+      const box = document.getElementById('bk-slots');
+      const note = document.getElementById('bk-slots-note');
+      if (!dateStr) return;
+      const dayNum = new Date(dateStr + 'T12:00:00').getDay();
+      if (Array.isArray(cfg.days) && cfg.days.length && !cfg.days.includes(dayNum)) {
+        box.innerHTML = '';
+        note.textContent = 'العيادة مغلقة في هذا اليوم — يرجى اختيار يوم آخر.';
+        return;
+      }
+      const start = toMin(cfg.from), end = toMin(cfg.to), step = Math.max(15, Number(cfg.slotMin || 30));
+      const busy = new Set(cfg.busySlots || []);
+      const slots = [];
+      for (let m = start; m < end; m += step) {
+        slots.push(pad(Math.floor(m / 60)) + ':' + pad(m % 60));
+      }
+      if (!slots.length) { box.innerHTML = ''; note.textContent = 'لا توجد أوقات محددة.'; return; }
+      note.textContent = 'الأوقات المشطوبة محجوزة مسبقاً.';
+      box.innerHTML = slots.map(t => {
+        const isBusy = busy.has(dateStr + ' ' + t);
+        return `<button type="button" ${isBusy ? 'disabled' : `onclick="pickSlot('${t}', this)"`} class="slot-btn ${isBusy ? 'busy' : 'free'}" dir="ltr">${t}</button>`;
+      }).join('');
+    }
+
+    function pickSlot(t, btn) {
+      pickedTime = t;
+      document.querySelectorAll('#bk-slots .slot-btn').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+    }
+
+    async function submitBooking() {
+      if (!docId) return;
+      const date = document.getElementById('bk-date').value;
+      const name = document.getElementById('bk-name').value.trim();
+      const phone = document.getElementById('bk-phone').value.replace(/[^0-9]/g, '');
+      const note = document.getElementById('bk-note').value.trim();
+      if (!date || !pickedTime) { showMsg('يرجى اختيار اليوم والوقت المتاح أولاً.', false); return; }
+      if (name.length < 3) { showMsg('يرجى إدخال اسمك الكامل.', false); return; }
+      if (!/^09\d{8}$/.test(phone)) { showMsg('يرجى إدخال رقم هاتف سوري صحيح من 10 أرقام يبدأ بـ 09.', false); return; }
+      const btn = document.getElementById('bk-submit');
+      btn.disabled = true; btn.textContent = 'جاري الإرسال...';
+      try {
+        await db.collection('smilecare_doctors').doc(docId).collection('booking_requests').add({
+          name, phone, date, time: pickedTime, note,
+          status: 'pending',
+          createdAt: Date.now()
+        });
+        fetch('https://maktabati-push.y01588442.workers.dev/aaj-booking', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ docId, name, date, time })
+        }).catch(() => {});
+        document.getElementById('bk-form-wrap').classList.add('hidden');
+        document.getElementById('bk-done-text').textContent = `الاسم: ${name} • الموعد: ${date} الساعة ${pickedTime}`;
+        document.getElementById('bk-done').classList.remove('hidden');
+      } catch (e) {
+        showMsg('تعذّر إرسال الطلب حالياً. تأكد من الاتصال بالإنترنت وحاول مجدداً.', false);
+        btn.disabled = false; btn.textContent = '📅 إرسال طلب حجز الموعد';
+      }
+    }
+
+    loadConfig();
+  </script>
+</body>
+</html>
