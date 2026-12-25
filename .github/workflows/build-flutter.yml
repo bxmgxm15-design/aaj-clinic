@@ -20,7 +20,7 @@ jobs:
         run: |
           flutter create --org com.yahyanashab --project-name smilecare --platforms=android .
           flutter pub get
-      - name: Apply App ID, Icon, API 36 & Fixed Keystore Signing
+      - name: Apply App ID, Icon, API 36, Desugaring & Keystore Signing
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -47,45 +47,6 @@ jobs:
           rn = os.environ.get("RUN_NUM", "1").strip() or "1"
           has_ks = bool(os.environ.get("KEYSTORE_BASE64", "").strip())
 
-          g_groovy = "android/app/build.gradle"
-          if os.path.exists(g_groovy):
-              t = open(g_groovy, encoding="utf-8").read()
-              t = re.sub(r'applicationId\s+["\x27][^"\x27]+["\x27]', 'applicationId "' + app_id + '"', t, count=1)
-              t = re.sub(r'namespace\s+["\x27][^"\x27]+["\x27]', 'namespace "' + app_id + '"', t, count=1)
-              t = re.sub(r'compileSdk\s*=?\s*\S+', 'compileSdk = 36', t, count=1)
-              t = re.sub(r'targetSdk\s*=?\s*\S+', 'targetSdk = 36', t, count=1)
-              t = re.sub(r'versionCode\s*=?\s*\d+', 'versionCode = ' + rn, t, count=1)
-              t = re.sub(r'versionName\s*=?\s*"[^"]*"', 'versionName = "2.0.' + rn + '"', t, count=1)
-              if has_ks and "signingConfigs {" not in t:
-                  sig = '    signingConfigs {\n        release {\n            storeFile file("release.keystore")\n            storePassword System.getenv("KEYSTORE_PASSWORD")\n            keyAlias System.getenv("KEY_ALIAS")\n            keyPassword System.getenv("KEY_PASSWORD")\n        }\n    }\n'
-                  t = t.replace("buildTypes {", sig + "\n    buildTypes {", 1)
-                  t = re.sub(r'(release\s*\{[^}]*?)signingConfig\s+\S+', r'\1signingConfig signingConfigs.release', t, count=1)
-              open(g_groovy, "w", encoding="utf-8").write(t)
-
-          g_kts = "android/app/build.gradle.kts"
-          if os.path.exists(g_kts):
-              t = open(g_kts, encoding="utf-8").read()
-              t = re.sub(r'applicationId\s*=\s*"[^"]+"', 'applicationId = "' + app_id + '"', t, count=1)
-              t = re.sub(r'namespace\s*=\s*"[^"]+"', 'namespace = "' + app_id + '"', t, count=1)
-              t = re.sub(r'compileSdk\s*=\s*\S+', 'compileSdk = 36', t, count=1)
-              t = re.sub(r'targetSdk\s*=\s*\S+', 'targetSdk = 36', t, count=1)
-              t = re.sub(r'versionCode\s*=\s*\d+', 'versionCode = ' + rn, t, count=1)
-              t = re.sub(r'versionName\s*=\s*"[^"]*"', 'versionName = "2.0.' + rn + '"', t, count=1)
-              if has_ks and "signingConfigs {" not in t:
-                  sig = '    signingConfigs {\n        create("release") {\n            storeFile = file("release.keystore")\n            storePassword = System.getenv("KEYSTORE_PASSWORD")\n            keyAlias = System.getenv("KEY_ALIAS")\n            keyPassword = System.getenv("KEY_PASSWORD")\n        }\n    }\n'
-                  t = t.replace("buildTypes {", sig + "\n    buildTypes {", 1)
-                  t = re.sub(r'(signingConfig\s*=\s*)signingConfigs\.getByName\("debug"\)', r'\1signingConfigs.getByName("release")', t, count=1)
-              open(g_kts, "w", encoding="utf-8").write(t)
-
-          mf = "android/app/src/main/AndroidManifest.xml"
-          if os.path.exists(mf):
-              mt = open(mf, encoding="utf-8").read()
-              mt = re.sub(r'android:label="[^"]*"', 'android:label="عَاج"', mt)
-              for perm in ["INTERNET", "POST_NOTIFICATIONS", "VIBRATE"]:
-                  if perm not in mt:
-                      mt = mt.replace("<application", f'<uses-permission android:name="android.permission.{perm}"/>\n    <application', 1)
-              open(mf, "w", encoding="utf-8").write(mt)
-          # Wire google-services plugin for Groovy & Kotlin DSL
           sg_groovy = "android/settings.gradle"
           if os.path.exists(sg_groovy):
               sgt = open(sg_groovy, encoding="utf-8").read()
@@ -108,7 +69,24 @@ jobs:
                       t = t.replace("plugins {", 'plugins {\n    id "com.google.gms.google-services"', 1)
                   else:
                       t = 'apply plugin: "com.google.gms.google-services"\n' + t
+              t = re.sub(r'applicationId\s+["\x27][^"\x27]+["\x27]', 'applicationId "' + app_id + '"', t, count=1)
+              t = re.sub(r'namespace\s+["\x27][^"\x27]+["\x27]', 'namespace "' + app_id + '"', t, count=1)
+              t = re.sub(r'compileSdk\s*=?\s*\S+', 'compileSdk = 36', t, count=1)
+              t = re.sub(r'targetSdk\s*=?\s*\S+', 'targetSdk = 36', t, count=1)
               t = re.sub(r'minSdk\s*=?\s*\S+', 'minSdk = 23', t, count=1)
+              t = re.sub(r'versionCode\s*=?\s*\d+', 'versionCode = ' + rn, t, count=1)
+              t = re.sub(r'versionName\s*=?\s*"[^"]*"', 'versionName = "2.0.' + rn + '"', t, count=1)
+              if "coreLibraryDesugaringEnabled" not in t and "compileOptions {" in t:
+                  t = t.replace("compileOptions {", "compileOptions {\n        coreLibraryDesugaringEnabled true", 1)
+              if "desugar_jdk_libs" not in t:
+                  if "dependencies {" in t:
+                      t = t.replace("dependencies {", "dependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'", 1)
+                  else:
+                      t += "\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n}\n"
+              if has_ks and "signingConfigs {" not in t:
+                  sig = '    signingConfigs {\n        release {\n            storeFile file("release.keystore")\n            storePassword System.getenv("KEYSTORE_PASSWORD")\n            keyAlias System.getenv("KEY_ALIAS")\n            keyPassword System.getenv("KEY_PASSWORD")\n        }\n    }\n'
+                  t = t.replace("buildTypes {", sig + "\n    buildTypes {", 1)
+                  t = re.sub(r'(release\s*\{[^}]*?)signingConfig\s+\S+', r'\1signingConfig signingConfigs.release', t, count=1)
               open(g_groovy, "w", encoding="utf-8").write(t)
 
           g_kts = "android/app/build.gradle.kts"
@@ -116,12 +94,33 @@ jobs:
               t = open(g_kts, encoding="utf-8").read()
               if os.path.exists("android/app/google-services.json") and "com.google.gms.google-services" not in t:
                   t = t.replace("plugins {", 'plugins {\n    id("com.google.gms.google-services")', 1)
+              t = re.sub(r'applicationId\s*=\s*"[^"]+"', 'applicationId = "' + app_id + '"', t, count=1)
+              t = re.sub(r'namespace\s*=\s*"[^"]+"', 'namespace = "' + app_id + '"', t, count=1)
+              t = re.sub(r'compileSdk\s*=\s*\S+', 'compileSdk = 36', t, count=1)
+              t = re.sub(r'targetSdk\s*=\s*\S+', 'targetSdk = 36', t, count=1)
               t = re.sub(r'minSdk\s*=\s*\S+', 'minSdk = 23', t, count=1)
+              t = re.sub(r'versionCode\s*=\s*\d+', 'versionCode = ' + rn, t, count=1)
+              t = re.sub(r'versionName\s*=\s*"[^"]*"', 'versionName = "2.0.' + rn + '"', t, count=1)
+              if "isCoreLibraryDesugaringEnabled" not in t and "compileOptions {" in t:
+                  t = t.replace("compileOptions {", "compileOptions {\n        isCoreLibraryDesugaringEnabled = true", 1)
+              if "desugar_jdk_libs" not in t:
+                  if "dependencies {" in t:
+                      t = t.replace("dependencies {", 'dependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")', 1)
+                  else:
+                      t += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
+              if has_ks and "signingConfigs {" not in t:
+                  sig = '    signingConfigs {\n        create("release") {\n            storeFile = file("release.keystore")\n            storePassword = System.getenv("KEYSTORE_PASSWORD")\n            keyAlias = System.getenv("KEY_ALIAS")\n            keyPassword = System.getenv("KEY_PASSWORD")\n        }\n    }\n'
+                  t = t.replace("buildTypes {", sig + "\n    buildTypes {", 1)
+                  t = re.sub(r'(signingConfig\s*=\s*)signingConfigs\.getByName\("debug"\)', r'\1signingConfigs.getByName("release")', t, count=1)
               open(g_kts, "w", encoding="utf-8").write(t)
 
           mf = "android/app/src/main/AndroidManifest.xml"
           if os.path.exists(mf):
               mt = open(mf, encoding="utf-8").read()
+              mt = re.sub(r'android:label="[^"]*"', 'android:label="عَاج"', mt)
+              for perm in ["INTERNET", "POST_NOTIFICATIONS", "VIBRATE"]:
+                  if perm not in mt:
+                      mt = mt.replace("<application", f'<uses-permission android:name="android.permission.{perm}"/>\n    <application', 1)
               if "default_notification_channel_id" not in mt:
                   mt = mt.replace(
                       "</application>",
