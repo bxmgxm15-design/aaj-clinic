@@ -1,0 +1,23 @@
+name: Build Aaj Clinic Web PWA (iPhone & Laptop)
+on:
+  workflow_dispatch:
+jobs:
+  build-web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+      - name: Build Web PWA (iPhone & Laptop)
+        run: |
+          flutter config --enable-web
+          flutter create --org com.yahyanashab --project-name smilecare --platforms=web .
+          flutter pub get
+          flutter build web --release --base-href "/aaj-clinic/app/"
+          cd build/web && zip -r "../../aaj-clinic-web-pwa.zip" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aaj-clinic-web-pwa
+          path: aaj-clinic-web-pwa.zip
