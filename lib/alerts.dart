@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -8,7 +9,10 @@ class AlertsService {
   static bool _ready = false;
   static bool _fcmHooked = false;
 
+  static bool get _isAndroid => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
   static Future<void> init() async {
+    if (!_isAndroid) return;
     if (_ready) return;
     try {
       const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
@@ -52,6 +56,7 @@ class AlertsService {
   }
 
   static Future<void> subscribeToTopic(String topic) async {
+    if (!_isAndroid) return;
     final clean = topic.trim().replaceAll(RegExp(r'[^a-zA-Z0-9\-_.~%]'), '_');
     if (clean.isEmpty) return;
     try {
@@ -60,6 +65,7 @@ class AlertsService {
   }
 
   static Future<void> unsubscribeFromTopic(String topic) async {
+    if (!_isAndroid) return;
     final clean = topic.trim().replaceAll(RegExp(r'[^a-zA-Z0-9\-_.~%]'), '_');
     if (clean.isEmpty) return;
     try {
@@ -68,6 +74,7 @@ class AlertsService {
   }
 
   static Future<void> notifyQrBooking({required String title, required String body}) async {
+    if (!_isAndroid) return;
     try {
       SystemSound.play(SystemSoundType.alert);
     } catch (_) {}
